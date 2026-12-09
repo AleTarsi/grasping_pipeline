@@ -1,0 +1,51 @@
+# Setup "Setup_00" of the grasping pipeline (Franka hand): selected by SETUP_NAME (env.sh, default "Default"),
+# e.g. `SETUP_NAME=Setup_00 pixi run robot-fake`. Read by every module (launch files, grasp planner, scripts) through
+# main_robot_interface.utils.load_pipeline_config(). The hand details (finger_joints, ee_depth, gripper) come from
+# config/end_effectors.yaml. Modules without a config/Setup_00/ folder of their own use their config/Default/.
+
+# Robot
+robot_id: "fer"                 # ["fer", "fr3"]
+end_effector_id: "franka_hand"  # a key of config/end_effectors.yaml: ["franka_hand", "UMI_gripper", "wonik_allegro_hand"]
+camera_id: "rs_d435i"
+base_frame: "base_link"
+
+# Default MoveIt planning pipeline of move_group: "ompl" or "pilz_industrial_motion_planner".
+# The grasp pipeline approaches with Pilz plans, which need pilz_industrial_motion_planner.
+default_planner: "pilz_industrial_motion_planner"
+
+### GRASP PIPELINE (scripts/GraspPipeline.py, scripts/conductor.py) ###
+
+# camera_frame: "franka_hand"   # w_h_c of the fake camera: TF base_frame -> camera_frame (default: end_effector_id)
+
+# Objects to grasp: <OBJ_DATA_DIR>/models/<label>/ meshes and <QD_ARCHIVES_DIR>/<end_effector_id>/<label>.jsonl grasps
+target_objects: ["mug"]
+
+# Observation pose (joint target of <robot_id>_joint1..7, rad): arm facing the table (+x of base_link), looking down
+observation_joints: [0.0, -0.7854, 0.0, -2.3562, 0.0, 1.5708, 0.7854]
+
+# Fake camera: image paths returned by the camera query. Placeholders: the files are never loaded,
+# the fake pose estimation uses fake_object_poses below.
+camera:
+  rgb_path: "rgb.png"
+  depth_path: "depth.png"
+
+# Fake pose estimation: object poses in the world frame (the table frame of
+# planning_scene_manager/config/<SETUP_NAME>/world_frame.yaml). Default table top: z = 0.05,
+# x in [-0.035, 0.725], y in [-0.14, 0.41]. The pose is the mesh origin: the mug's is its center of mass,
+# 0.070 m above its bottom, so standing on the table means z = 0.05 + 0.070.
+use_fake_ope: true
+fake_object_poses:
+  mug:
+    position: [0.2, -0.08, 0.121]       # [x, y, z] in m: (0.40, -0.08, 0.121) in base_link
+    orientation: [1.0, 0.0, 0.0, 0.0]   # quaternion [w, x, y, z]
+    score: 1.0
+
+# Collision check of the planned grasps (/grasp_collision_check_service)
+collision_check:
+  time_budget: 30.0       # s (negative: no limit)
+  max_grasp_poses: 5      # stop after this many valid grasps (0: no limit)
+
+# Lift after grasping
+lift:
+  distance: 0.15          # m, along +z of base_frame
+  speed_scaling: 1.0

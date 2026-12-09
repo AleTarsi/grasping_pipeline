@@ -1,0 +1,6 @@
+[submodule "motion_planning"]
+	path = motion_planning
+	url = https://github.com/AleTarsi/motion_planning.git
+[submodule "robot_interface"]
+	path = robot_interface
+	url = https://github.com/AleTarsi/robot_interface.git
