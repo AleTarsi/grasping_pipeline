@@ -56,14 +56,14 @@ def pose_to_H(position: list, orientation_wxyz: list) -> np.ndarray:
     return H
 
 
-def load_base_H_world() -> np.ndarray:
-    """Pose of the world (table) frame in base_link: the world_frame.yaml used by the planning scene."""
+def load_base_H_workspace() -> np.ndarray:
+    """Pose of the workspace (table) frame in base_link: base_H_workspace of the workspace.yaml used by the planning scene."""
     config_dir = os.path.join(os.environ["PLANNING_SCENE_MANAGER_DIR"], "config")
-    path = os.path.join(config_dir, os.environ.get("SETUP_NAME", "Default"), "world_frame.yaml")
+    path = os.path.join(config_dir, os.environ.get("SETUP_NAME", "Default"), "workspace.yaml")
     if not os.path.isfile(path):  # the setup uses the Default planning scene
-        path = os.path.join(config_dir, "Default", "world_frame.yaml")
+        path = os.path.join(config_dir, "Default", "workspace.yaml")
     with open(path, "r") as f:
-        return np.array(yaml.safe_load(f)["base_H_world"], dtype=float)
+        return np.array(yaml.safe_load(f)["base_H_workspace"], dtype=float)
 
 
 ### SERVICE CLIENTS ###
@@ -74,8 +74,6 @@ class GraspServiceNode(Node):
         self.get_logger().info(f"Node {node_name} has been started.")
 
         # Clients
-        # self.camera_cli          = self.create_client(Camera, 'acquire_camera')     # real camera (camera_interfaces)
-        # self.ope_cli             = self.create_client(Pose, 'pose_estimation')      # real pose estimation (pose_interfaces)
         self.scene_moveit_cli      = self.create_client(SceneUpdate, 'update_planning_scene')
         self.grasp_cli             = self.create_client(GraspPlan, 'grasp_planning')
         self.collision_check_cli   = self.create_client(GraspCollisionCheck, 'grasp_collision_check_service')
@@ -88,6 +86,7 @@ class GraspServiceNode(Node):
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self, spin_thread=True)
         self.tf_static_broadcaster = StaticTransformBroadcaster(self)
+        self.static_transforms: dict[str, TransformStamped] = {}  # child frame -> transform, all republished together
 
     def wait_sync_response(self, future):
         rclpy.spin_until_future_complete(self, future)
@@ -107,7 +106,9 @@ class GraspServiceNode(Node):
         t.header.frame_id = parent_frame
         t.child_frame_id = child_frame
         t.header.stamp = self.get_clock().now().to_msg()
-        self.tf_static_broadcaster.sendTransform(t)
+        # rclpy's StaticTransformBroadcaster latches only its last message: resend every static frame each time
+        self.static_transforms[child_frame] = t
+        self.tf_static_broadcaster.sendTransform(list(self.static_transforms.values()))
 
     ### CAMERA ###
 
@@ -133,15 +134,15 @@ class GraspServiceNode(Node):
             # return self.wait_sync_response(self.ope_cli.call_async(req))
             raise NotImplementedError("Real pose estimation client not available yet: set use_fake_ope: true")
 
-        # Fake: configured object poses in the world (table) frame, expressed in base_link
-        base_H_world = load_base_H_world()
+        # Fake: configured object poses in the workspace (table) frame, expressed in base_link
+        base_H_workspace = load_base_H_workspace()
         w_h_objs, labels, scores = [], [], []
         for label in target_objects:
             if label not in self.fake_object_poses:
                 self.get_logger().info(f"No fake pose for '{label}' in {pipeline_config_path()}")
                 continue
             obj = self.fake_object_poses[label]
-            base_H_obj = base_H_world @ pose_to_H(obj["position"], obj["orientation"])
+            base_H_obj = base_H_workspace @ pose_to_H(obj["position"], obj["orientation"])
             w_h_objs.append(H_to_TransformS(base_H_obj, self.base_frame, label))
             labels.append(label)
             scores.append(float(obj.get("score", 1.0)))
@@ -198,6 +199,12 @@ class GraspPipeline(GraspServiceNode):
         self.fake_object_poses = self.app_params["fake_object_poses"]
 
         super().__init__("GraspPipeline")
+
+        # Static TF: "world_frame" (identity) -> base_frame, and "world_frame" -> "workspace_frame", the workspace
+        # (table) frame of workspace.yaml
+        self.send_static_transform(H_to_TransformS(np.eye(4), "world_frame"), self.base_frame, "world_frame")
+        self.send_static_transform(H_to_TransformS(load_base_H_workspace(), "world_frame"), "workspace_frame",
+                                   "world_frame")
 
         # Robot Abstract (motion planning services) and gripper
         self.robot = RobotAbstract(self.robot_id)
@@ -292,7 +299,12 @@ class GraspPipeline(GraspServiceNode):
         # GRASP EXECUTION
         self.get_logger().info(banner("GRASP EXECUTION"))
         self.gripper.pregrasp(selected_grasp)
-        exec_res = self.robot.pilz_plan_execution(list(selected_traj.trajectory_list[:2]))
+        # The collision check plans each valid grasp as two Pilz trajectories (CollisionCheck::evaluate_candidate in
+        # planning_scene_manager/src/collision_check.cpp): [0] current state -> pre-grasp (PTP), the pre-grasp being
+        # the grasp pose shifted by approach_offset along the end-effector z axis (planning_scene.yaml, default
+        # -0.075 m: 7.5 cm back from the object), then [1] pre-grasp -> grasp (LIN, straight approach).
+        # /motion_planning/pilz/execute runs them in sequence and stops at the first failure.
+        exec_res = self.robot.pilz_plan_execution(list(selected_traj.trajectory_list))
         self.get_logger().info(f"Executed approach return code: {exec_res.return_code}")
         if exec_res.return_code != "SUCCESS":
             return self.error_msg("Grasp approach execution failed", response)

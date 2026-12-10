@@ -82,7 +82,7 @@ A setup chooses the robot, the hand and the grasp cycle settings, for every modu
 |---|---|---|
 | `Default` | FER | Franka hand |
 | `Setup_00` | FER | Franka hand (copy of `Default`, to edit) |
-| `Setup_01` | FER | Allegro hand |
+| `Setup_01` | FR3 | Allegro hand |
 | `Setup_02` | FER | UMI fingers on the Franka hand |
 
 A setup is described by two files:
@@ -99,10 +99,6 @@ cp -r config/Default config/my_setup                 # 1. create the setup from 
 # 2. edit config/my_setup/pipeline.yaml: robot, hand, objects, ...
 SETUP_NAME=my_setup pixi run robot-fake               # 3. run with it (in every terminal)
 ```
-
-Every launch file and script reads the setup, so you never have to repeat the robot or hand anywhere else. The MoveIt
-planning group and tool link are derived from it too. The submodules' other settings (table, motion planner, RViz)
-come from their own `config/<SETUP_NAME>/` folders, or from their `config/Default/` when the setup has none.
 
 A launch argument such as `pixi run robot-fake robot_id:=fr3` still overrides the setup, but only for that launch.
 
@@ -133,11 +129,15 @@ The details are in [motion_planning/assets/object_data/models/README.md](motion_
 ### Camera and pose estimation
 
 The pipeline assumes a camera image of the scene and an estimate of each object's pose from it, for example with the
-object pose estimation module [ope](https://github.com/AleTarsi/ope). Neither is connected yet: with
-`use_fake_ope: true`, the camera step only returns placeholder image paths, and the poses come from
-`fake_object_poses` in `config/<SETUP_NAME>/pipeline.yaml`. Each fake pose places the object's mesh origin (its center
-of mass) in the table frame, defined by `world_frame.yaml` of the planning scene. To use a real camera and pose
+object pose estimation module [ope](https://github.com/AleTarsi/ope). To use a real camera and pose
 estimator, fill in `send_camera_request` and `send_ope_request` in [scripts/GraspPipeline.py](scripts/GraspPipeline.py).
+
+
+### ROS 2 network settings
+
+`env.sh` sets `ROS_DOMAIN_ID=42` and `RMW_IMPLEMENTATION=rmw_cyclonedds_cpp` unless they are already set. To use
+other values, set them before running, in every terminal (e.g. `ROS_DOMAIN_ID=7 pixi run robot-fake`), or export them
+in your shell. All the nodes of the pipeline, and any other machine talking to them, must use the same domain.
 
 
 ## Real robot
@@ -145,7 +145,8 @@ estimator, fill in `send_camera_request` and `send_ope_request` in [scripts/Gras
 Only the FER runs on real hardware in this environment. The FR3 needs libfranka 0.10 or newer, while the FER needs
 libfranka 0.9.2 (see [robot_interface/README.md](robot_interface/README.md)).
 
-1. Set `robot_ip` in `robot_interface/franka_emika_robot/config/config.yaml`.
+1. Set `robot_ip` in `robot_interface/franka_emika_robot/config/config.yaml` to your robot's address (the value
+   there, `192.168.0.135`, is only an example).
 2. Connect this PC to the robot's network. In Desk, unlock the joints and activate FCI.
 3. Start the robot and the planner, then the grasp planner and the pipeline as in the [Quick start](#quick-start):
 
@@ -165,20 +166,14 @@ because `motion_planning` uses packages of `robot_interface`. `env.sh`, run by p
 submodule's `env.sh` and then `install/local_setup.bash`. The `pixi.toml` here is the union of the submodules'
 `pixi.toml` files: keep it in step with them. Each submodule's own pixi workspace still works on its own.
 
-**Submodules.**
-
-- Commit and push changes **inside** each submodule first (it is a normal repository).
-- Then, in `grasping_pipeline`, record the new submodule commits:
-
-  ```bash
-  git add motion_planning robot_interface
-  git commit -m "Bump submodules"
-  ```
-
-- To get the latest commit of each submodule's tracked branch: `git submodule update --remote`.
-
 
 ## License
 
-Licensed under the [European Union Public Licence v1.2](LICENSE) (EUPL-1.2), as are both submodules (see their READMEs
-for the third-party code in `robot_interface`).
+Copyright (c) 2026 Sorbonne Université, Institut des Systèmes Intelligents et de Robotique (ISIR)
+
+Licensed under the EUPL
+
+This project is distributed under the European Union Public Licence v. 1.2 (EUPL-1.2); see [LICENSE](LICENSE).
+Both submodules are also licensed under the EUPL-1.2. The third-party code and robot models in
+[robot_interface/](robot_interface/) (Franka, Wonik Allegro) keep their own licenses (Apache-2.0, BSD-3-Clause): see
+[robot_interface/THIRD_PARTY_NOTICES.md](robot_interface/THIRD_PARTY_NOTICES.md).

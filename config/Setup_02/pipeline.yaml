@@ -29,15 +29,17 @@ camera:
   rgb_path: "rgb.png"
   depth_path: "depth.png"
 
-# Fake pose estimation: object poses in the world frame (the table frame of
-# planning_scene_manager/config/<SETUP_NAME>/world_frame.yaml). Default table top: z = 0.05,
-# x in [-0.035, 0.725], y in [-0.14, 0.41]. The pose is the mesh origin: the mug's is its center of mass,
-# 0.070 m above its bottom, so standing on the table means z = 0.05 + 0.070.
+# Fake pose estimation: object poses in the workspace frame (the table frame of
+# planning_scene_manager/config/<SETUP_NAME>/workspace.yaml). Default table top: z = 0.05,
+# x in [-0.035, 0.725], y in [-0.14, 0.41]. The pose is the mesh origin: the mug's is its center of mass.
+# Mug mesh frame: axis along +x (bottom at x = -0.031, rim at x = +0.058), handle along -z.
+# Rim up = rotate -90 deg about y (mesh +x -> world +z, handle -> world +x), bottom 0.031 below the origin,
+# so standing on the table means z = 0.05 + 0.031.
 use_fake_ope: true
 fake_object_poses:
   mug:
-    position: [0.2, -0.08, 0.121]       # [x, y, z] in m: (0.40, -0.08, 0.121) in base_link
-    orientation: [1.0, 0.0, 0.0, 0.0]   # quaternion [w, x, y, z]
+    position: [0.2, -0.08, 0.081]       # [x, y, z] in m: (0.40, -0.08, 0.081) in base_link
+    orientation: [0.7071068, 0.0, -0.7071068, 0.0]   # quaternion [w, x, y, z]: rim up
     score: 1.0
 
 # Collision check of the planned grasps (/grasp_collision_check_service)
