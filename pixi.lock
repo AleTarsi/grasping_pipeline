@@ -565,6 +565,7 @@ environments:
       - conda: https://conda.anaconda.org/robostack-humble/linux-64/ros-humble-force-torque-sensor-broadcaster-2.48.0-np126py311hbc2a38a_13.conda
       - conda: https://conda.anaconda.org/robostack-humble/linux-64/ros-humble-forward-command-controller-2.48.0-np126py311hbc2a38a_13.conda
       - conda: https://conda.anaconda.org/robostack-humble/linux-64/ros-humble-franka-gripper-1.0.0-np126py311hbc2a38a_13.conda
+      - conda: https://conda.anaconda.org/robostack-humble/linux-64/ros-humble-franka-hardware-1.0.0-np126py311hbc2a38a_13.conda
       - conda: https://conda.anaconda.org/robostack-humble/linux-64/ros-humble-franka-msgs-1.0.0-np126py311hbc2a38a_13.conda
       - conda: https://conda.anaconda.org/robostack-humble/linux-64/ros-humble-generate-parameter-library-0.5.0-np126py311hbc2a38a_13.conda
       - conda: https://conda.anaconda.org/robostack-humble/linux-64/ros-humble-generate-parameter-library-py-0.5.0-np126py311hbc2a38a_13.conda
@@ -10091,6 +10092,30 @@ packages:
   license: BSD-3-Clause
   size: 224968
   timestamp: 1754306337479
+- conda: https://conda.anaconda.org/robostack-humble/linux-64/ros-humble-franka-hardware-1.0.0-np126py311hbc2a38a_13.conda
+  sha256: 4a5d06f01841db7512bf598a523d70a29bb1fa08fce01fc197169c67d8bd6cf1
+  md5: 9881f3a7da3aaec8f394c52369a8865a
+  depends:
+  - python
+  - ros-humble-franka-msgs
+  - ros-humble-hardware-interface
+  - ros-humble-libfranka
+  - ros-humble-pluginlib
+  - ros-humble-rclcpp
+  - ros-humble-rclcpp-action
+  - ros-humble-rclcpp-components
+  - ros-humble-ros-workspace
+  - ros2-distro-mutex 0.7.* humble_*
+  - __glibc >=2.17,<3.0.a0
+  - libgcc >=13
+  - libstdcxx >=13
+  - libgcc >=13
+  - python_abi 3.11.* *_cp311
+  - ros2-distro-mutex >=0.7.0,<0.8.0a0
+  - numpy >=1.26.4,<2.0a0
+  license: BSD-3-Clause
+  size: 204583
+  timestamp: 1754306302552
 - conda: https://conda.anaconda.org/robostack-humble/linux-64/ros-humble-franka-msgs-1.0.0-np126py311hbc2a38a_13.conda
   sha256: dbb0e5e92bed6b04dabc23c6cd5abb1da82a8d26ec6a57148112f59699ce81d5
   md5: a43807def2ced755dd12c61ad1aa98cc

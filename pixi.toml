@@ -60,6 +60,8 @@ ros-humble-rqt-gui-py = "*"
 ros-humble-franka-msgs = "*"
 # Gripper node of the real robot (franka_gripper_node)
 ros-humble-franka-gripper = "*"
+# ros2_control hardware interface of the real FR3 (franka_hardware/FrankaHardwareInterface, libfranka 0.15)
+ros-humble-franka-hardware = "*"
 
 # Native libraries
 eigen = "*"
@@ -85,7 +87,7 @@ add_object = { cmd = "python motion_planning/assets/object_data/models/utils.py"
 setup = { cmd = "bash robot_interface/scripts/setup_franka_description.sh && bash robot_interface/scripts/setup_libfranka.sh", description = "Clone franka_description 1.0.2 and build libfranka 0.9.2 into this env" }
 build = { cmd = "colcon build --symlink-install --base-paths motion_planning robot_interface --cmake-args -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON", depends-on = ["setup"], description = "Build every package of the pipeline with colcon" }
 robot-fake = { cmd = "ros2 launch main_robot_interface robot_control.launch.py use_fake_hardware:=True", description = "Robot control + MoveIt with fake hardware" }
-robot-real = { cmd = "ros2 launch main_robot_interface robot_control.launch.py use_fake_hardware:=False", description = "Robot control + MoveIt + gripper on the real FER (robot_ip in robot_interface/franka_emika_robot/config/config.yaml)" }
+robot-real = { cmd = "ros2 launch main_robot_interface robot_control.launch.py use_fake_hardware:=False", description = "Robot control + MoveIt + gripper on the real FER or FR3 (robot_ip in robot_interface/franka_emika_robot/config/config.yaml)" }
 planner-fake = { cmd = "ros2 launch main_planner_node robot_abstract.launch.py use_fake_hardware:=True", description = "Planning services, for robot-fake" }
 planner-real = { cmd = "ros2 launch main_planner_node robot_abstract.launch.py use_fake_hardware:=False", description = "Planning services, for robot-real" }
 grasp-planner = { cmd = "ros2 launch grasp_planner grasp_planner.launch.py", description = "Grasp planning service (/grasp_planning)" }

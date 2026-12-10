@@ -106,7 +106,7 @@ A launch argument such as `pixi run robot-fake robot_id:=fr3` still overrides th
 
 | | Fake hardware | Real hardware |
 |---|---|---|
-| Arm (`robot_id`) | `fer`, `fr3` | `fer` only (see [Real robot](#real-robot)) |
+| Arm (`robot_id`) | `fer`, `fr3` | `fer`, `fr3` (see [Real robot](#real-robot)) |
 | Hand (`end_effector_id`) | `franka_hand`, `UMI_gripper`, `wonik_allegro_hand` | same |
 
 ### Objects
@@ -142,8 +142,18 @@ in your shell. All the nodes of the pipeline, and any other machine talking to t
 
 ## Real robot
 
-Only the FER runs on real hardware in this environment. The FR3 needs libfranka 0.10 or newer, while the FER needs
-libfranka 0.9.2 (see [robot_interface/README.md](robot_interface/README.md)).
+Both arms run on real hardware, with two drivers in the same environment:
+
+| `robot_id` | ros2_control driver | libfranka |
+|---|---|---|
+| `fer` | `franka_hardware_fer` (built here) | 0.9.2, built from source by `pixi run setup` |
+| `fr3` | `franka_hardware` from franka_ros2 1.0.0 (conda package `ros-humble-franka-hardware`) | 0.15.0 (conda package) |
+
+The Franka hand gripper node (`franka_gripper`, franka_ros2 1.0.0) uses libfranka 0.15.0 for both arms. Before using an
+FR3, check in Franka's compatibility table that its system version (Desk) works with libfranka 0.15.0.
+
+Choose the arm with the setup's `robot_id` (for example `SETUP_NAME=Setup_01` for the FR3 with the Allegro hand), and
+use the same setup in every terminal.
 
 1. Set `robot_ip` in `robot_interface/franka_emika_robot/config/config.yaml` to your robot's address (the value
    there, `192.168.0.135`, is only an example).
@@ -156,7 +166,7 @@ libfranka 0.9.2 (see [robot_interface/README.md](robot_interface/README.md)).
    ```
 
 The full checklist and the error recovery are in [robot_interface/README.md](robot_interface/README.md)
-(*Real robot (FER)*).
+(*Real robot (FER and FR3)*).
 
 
 ## Development
