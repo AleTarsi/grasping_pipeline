@@ -5,7 +5,7 @@
 
 # Robot
 robot_id: "fer"                 # ["fer", "fr3"]
-end_effector_id: "franka_hand"  # a key of config/end_effectors.yaml: ["franka_hand", "UMI_gripper", "wonik_allegro_hand"]
+end_effector_id: "franka_hand"  # a key of config/end_effectors.yaml: ["franka_hand", "umi_gripper", "wonik_allegro_hand"]
 camera_id: "rs_d435i"
 base_frame: "base_link"
 

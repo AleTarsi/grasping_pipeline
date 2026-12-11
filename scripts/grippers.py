@@ -1,16 +1,16 @@
 """End effectors of the grasp pipeline, behind one interface.
 
     gripper = make_gripper(end_effector_id, robot_id, params)   # params: "gripper" of the end effector (config/end_effectors.yaml)
-    gripper.prepare(grasps)    # before the collision check: fingers at least as open as every pre-grasp
+    gripper.prepare(grasps)    # before the collision check: opens the fingers, returns their state (JointState)
     gripper.pregrasp(grasp)    # selected grasp, before the approach
     gripper.grasp(grasp)       # close on the object
     gripper.open() / gripper.close()
 
-Supported: franka_hand and UMI_gripper (Franka hand driver), wonik_allegro_hand (Allegro hand service).
+Supported: franka_hand and umi_gripper (Franka hand driver), wonik_allegro_hand (Allegro hand service).
 """
 from sensor_msgs.msg import JointState
 
-FRANKA_HANDS = ("franka_hand", "UMI_gripper")
+FRANKA_HANDS = ("franka_hand", "umi_gripper")
 ALLEGRO_HANDS = ("wonik_allegro_hand",)
 SUPPORTED_END_EFFECTORS = FRANKA_HANDS + ALLEGRO_HANDS
 
@@ -27,9 +27,13 @@ class FrankaHand:
         """Opening of a finger configuration: the sum of the two finger joints, capped at max_width."""
         return float(min(sum(q_fingers.position), self.params["max_width"]))
 
-    def prepare(self, grasps):
-        # The collision check assumes the fingers at their pre-grasp opening: open as much as the widest one
-        self.node.open(width=max(self.width(grasp.q_fingers_pregrasp) for grasp in grasps))
+    def prepare(self, grasps) -> JointState:
+        """Open as much as the widest pre-grasp. Returns that state (half the width per finger joint): the collision
+        check plans the motion to the pre-grasp pose with it."""
+        width = max(self.width(grasp.q_fingers_pregrasp) for grasp in grasps)
+        self.node.open(width=width)
+        names = list(grasps[0].q_fingers_pregrasp.name)
+        return JointState(name=names, position=[width / len(names)] * len(names))
 
     def pregrasp(self, grasp):
         pass  # already open enough (prepare)
@@ -64,8 +68,11 @@ class AllegroHand:
             return [by_name[name] for name in self.joint_names]
         return list(q_fingers.position)
 
-    def prepare(self, grasps):
+    def prepare(self, grasps) -> JointState:
+        """Open hand. Returns that state: the collision check plans the motion to the pre-grasp pose with it."""
+        from allegro_hand_v4_description.gripper_client import OPEN_POSITION
         self.node.open()
+        return JointState(name=list(self.joint_names), position=[float(v) for v in OPEN_POSITION])
 
     def pregrasp(self, grasp):
         self.node.move_fingers(self.positions(grasp.q_fingers_pregrasp))

@@ -22,10 +22,12 @@ from scipy.spatial.transform import Rotation
 from sensor_msgs.msg import JointState, PointCloud2
 from std_msgs.msg import Float32, Float32MultiArray, Int32
 from tf2_ros import Buffer, StaticTransformBroadcaster, TransformException, TransformListener
+from visualization_msgs.msg import MarkerArray
 
 from planning_interfaces.srv import GraspCollisionCheck, GraspPlan, SceneUpdate
 from motion_planner.robot_abstract import RobotAbstract
 from grippers import make_gripper
+from utils.vis_utils import object_mesh_markers
 from main_robot_interface.utils import load_pipeline_config, pipeline_config_path
 
 ROOT_DIR = os.environ.get("GRASPING_PIPELINE_PATH", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -88,6 +90,9 @@ class GraspServiceNode(Node):
         self.tf_static_broadcaster = StaticTransformBroadcaster(self)
         self.static_transforms: dict[str, TransformStamped] = {}  # child frame -> transform, all republished together
 
+        # Meshes of the estimated objects, for RViz (MarkerArray display on /scene_objs)
+        self.scene_objs_pub = self.create_publisher(MarkerArray, "scene_objs", 10)
+
     def wait_sync_response(self, future):
         rclpy.spin_until_future_complete(self, future)
         return future.result()
@@ -146,6 +151,11 @@ class GraspServiceNode(Node):
             w_h_objs.append(H_to_TransformS(base_H_obj, self.base_frame, label))
             labels.append(label)
             scores.append(float(obj.get("score", 1.0)))
+
+        # Meshes of the estimated objects in RViz, replacing the previous ones
+        self.scene_objs_pub.publish(object_mesh_markers(w_h_objs, labels, self.get_clock().now().to_msg(),
+                                                        self.get_logger()))
+
         return SimpleNamespace(success=len(labels) > 0, w_h_objs=w_h_objs, labels=labels,
                                scores=Float32MultiArray(data=scores))
 
@@ -172,10 +182,12 @@ class GraspServiceNode(Node):
     ### COLLISION CHECK (former grasp pruning) ###
 
     def send_collision_check_request(self, w_h_ee: list[TransformStamped], q_fingers_pregrasp: list[JointState],
-                                     time_budget: float = 30.0, max_grasp_poses: int = -1) -> GraspCollisionCheck.Response:
+                                     q_fingers_prepare: JointState = JointState(), time_budget: float = 30.0,
+                                     max_grasp_poses: int = -1) -> GraspCollisionCheck.Response:
         req = GraspCollisionCheck.Request()
         req.w_h_ee = w_h_ee
         req.q_fingers_pregrasp = q_fingers_pregrasp
+        req.q_fingers_prepare = q_fingers_prepare  # fingers during the PTP to the pre-grasp pose
         req.time_budget = Float32(data=float(time_budget))
         req.max_grasp_poses = Int32(data=int(max_grasp_poses))
         return self.wait_sync_response(self.collision_check_cli.call_async(req))
@@ -280,13 +292,14 @@ class GraspPipeline(GraspServiceNode):
         # GRIPPER PREPARATION
         self.get_logger().info(banner("GRIPPER PREPARATION"))
         pregrasp_q_fingers = [grasp.q_fingers_pregrasp for grasp in grasps]
-        self.gripper.prepare(grasps)
+        prepare_q_fingers = self.gripper.prepare(grasps)
 
         # COLLISION CHECK
         self.get_logger().info(banner("COLLISION CHECK"))
         check = self.app_params["collision_check"]
         check_res = self.send_collision_check_request([grasp.w_h_ee for grasp in grasps], pregrasp_q_fingers,
-                                                      check["time_budget"], check["max_grasp_poses"])
+                                                      prepare_q_fingers, check["time_budget"],
+                                                      check["max_grasp_poses"])
         if not check_res.success:
             return self.error_msg(f"Collision check failed: {check_res.message}", response)
         self.get_logger().info(f"Collision check: {check_res.message}")
@@ -298,13 +311,21 @@ class GraspPipeline(GraspServiceNode):
 
         # GRASP EXECUTION
         self.get_logger().info(banner("GRASP EXECUTION"))
-        self.gripper.pregrasp(selected_grasp)
         # The collision check plans each valid grasp as two Pilz trajectories (CollisionCheck::evaluate_candidate in
         # planning_scene_manager/src/collision_check.cpp): [0] current state -> pre-grasp (PTP), the pre-grasp being
-        # the grasp pose shifted by approach_offset along the end-effector z axis (planning_scene.yaml, default
-        # -0.075 m: 7.5 cm back from the object), then [1] pre-grasp -> grasp (LIN, straight approach).
-        # /motion_planning/pilz/execute runs them in sequence and stops at the first failure.
-        exec_res = self.robot.pilz_plan_execution(list(selected_traj.trajectory_list))
+        # the grasp pose shifted by approach_offset along the approach axis of the end effector (planning_scene.yaml,
+        # default -0.075 m: 7.5 cm back from the object; approach_axis in config/end_effectors.yaml), then
+        # [1] pre-grasp -> grasp (LIN, straight approach). The fingers move to their pre-grasp configuration between
+        # the two, once the arm is at the pre-grasp pose.
+        to_pregrasp, to_grasp = selected_traj.trajectory_list
+        exec_res = self.robot.pilz_plan_execution([to_pregrasp])
+        self.get_logger().info(f"Executed motion to the pre-grasp pose, return code: {exec_res.return_code}")
+        if exec_res.return_code != "SUCCESS":
+            return self.error_msg("Motion to the pre-grasp pose failed", response)
+
+        self.gripper.pregrasp(selected_grasp)
+
+        exec_res = self.robot.pilz_plan_execution([to_grasp])
         self.get_logger().info(f"Executed approach return code: {exec_res.return_code}")
         if exec_res.return_code != "SUCCESS":
             return self.error_msg("Grasp approach execution failed", response)

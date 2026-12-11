@@ -3,6 +3,11 @@
 Code structure of a grasping pipeline. In this example, we pick up an objects from the table.
 The pipeline supports the FER and FR3 arms, with the Franka hand, the UMI fingers or the Wonik Allegro hand. 
 
+<p align="center">
+  <img src="assets/grasp_demo.gif" alt="One grasp cycle on fake hardware with the Franka hand, the UMI gripper and the Allegro hand" width="100%">
+</p>
+<p align="center"><em>One grasp cycle of the mug on fake hardware, with each hand. The three recordings are time-scaled to the same length.</em></p>
+
 ## What a grasp cycle does
 
 `pixi run grasp-pipeline` runs [scripts/GraspPipeline.py](scripts/GraspPipeline.py). Each cycle:
@@ -12,7 +17,7 @@ The pipeline supports the FER and FR3 arms, with the Franka hand, the UMI finger
 3. adds the objects to the MoveIt planning scene;
 4. gets the object's grasp candidates from its archive, best first;
 5. prepare the hand for grasping;
-6. moves to the pre-grasp and approaches the object (Pilz planner);
+6. moves to the pre-grasp pose, sets the fingers to their pre-grasp configuration, then approaches the object (Pilz planner);
 7. closes the hand on the object and lifts it.
 
 ## Module structure
@@ -104,7 +109,7 @@ A launch argument such as `pixi run robot-fake robot_id:=fr3` still overrides th
 | | Fake hardware | Real hardware |
 |---|---|---|
 | Arm (`robot_id`) | `fer`, `fr3` | `fer`, `fr3` |
-| Hand (`end_effector_id`) | `franka_hand`, `UMI_gripper`, `wonik_allegro_hand` | same |
+| Hand (`end_effector_id`) | `franka_hand`, `umi_gripper`, `wonik_allegro_hand` | same |
 
 ### Objects
 

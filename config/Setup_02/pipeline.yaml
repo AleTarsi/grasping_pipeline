@@ -5,7 +5,7 @@
 
 # Robot
 robot_id: "fer"                 # ["fer", "fr3"]
-end_effector_id: "UMI_gripper"  # a key of config/end_effectors.yaml: ["franka_hand", "UMI_gripper", "wonik_allegro_hand"]
+end_effector_id: "umi_gripper"  # a key of config/end_effectors.yaml: ["franka_hand", "umi_gripper", "wonik_allegro_hand"]
 camera_id: "rs_d435i"
 base_frame: "base_link"
 
@@ -15,7 +15,7 @@ default_planner: "pilz_industrial_motion_planner"
 
 ### GRASP PIPELINE (scripts/GraspPipeline.py, scripts/conductor.py) ###
 
-# camera_frame: "UMI_gripper"   # w_h_c of the fake camera: TF base_frame -> camera_frame (default: end_effector_id)
+# camera_frame: "umi_gripper"   # w_h_c of the fake camera: TF base_frame -> camera_frame (default: end_effector_id)
 
 # Objects to grasp: <OBJ_DATA_DIR>/models/<label>/ meshes and <QD_ARCHIVES_DIR>/<end_effector_id>/<label>.jsonl grasps
 target_objects: ["mug"]
