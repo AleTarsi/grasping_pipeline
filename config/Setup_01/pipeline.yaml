@@ -45,7 +45,7 @@ fake_object_poses:
 # Collision check of the planned grasps (/grasp_collision_check_service)
 collision_check:
   time_budget: 30.0       # s (negative: no limit)
-  max_grasp_poses: 5      # stop after this many valid grasps (0: no limit)
+  max_grasp_poses: 1      # stop after this many valid grasps (0: no limit)
 
 # Lift after grasping
 lift:
