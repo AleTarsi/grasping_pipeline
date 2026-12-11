@@ -1,8 +1,21 @@
 # grasping_pipeline: grasping known objects with a Franka arm in ROS 2
 
-Picks up known objects with a Franka arm (FER or FR3) and a Franka hand, UMI fingers or an Allegro hand. One grasp
-cycle looks at the table, gets the object poses, picks grasps from a precomputed archive, keeps one the arm can reach
-without collisions, then executes it and lifts the object.
+Code structure of a grasping pipeline. In this example, we pick up an objects from the table.
+The pipeline supports the FER and FR3 arms, with the Franka hand, the UMI fingers or the Wonik Allegro hand. 
+
+## What a grasp cycle does
+
+`pixi run grasp-pipeline` runs [scripts/GraspPipeline.py](scripts/GraspPipeline.py). Each cycle:
+
+1. moves the arm to the observation pose;
+2. gets a camera image and the pose of each target object;
+3. adds the objects to the MoveIt planning scene;
+4. gets the object's grasp candidates from its archive, best first;
+5. prepare the hand for grasping;
+6. moves to the pre-grasp and approaches the object (Pilz planner);
+7. closes the hand on the object and lifts it.
+
+## Module structure
 
 This repository ties together two components, each its own repository, pinned here as git submodules:
 
@@ -11,10 +24,12 @@ This repository ties together two components, each its own repository, pinned he
 | [`robot_interface`](robot_interface/) ([GitHub](https://github.com/AleTarsi/robot_interface)) | Robot description, ros2_control (fake or real hardware), grippers, MoveIt |
 | [`motion_planning`](motion_planning/) ([GitHub](https://github.com/AleTarsi/motion_planning)) | Planning scene, grasp planner, collision check, motion planning |
 
+To include the pose estimation module please refer to the repository for object pose estimation: [object_pose_estimation](https://github.com/AleTarsi/ope). To use a real camera and pose estimator, fill in `send_camera_request` and `send_ope_request` in [scripts/GraspPipeline.py](scripts/GraspPipeline.py).
+
 
 ## Quick start
 
-You need Linux x86-64, [pixi](https://pixi.sh) and `git`. No robot is needed: everything runs on fake hardware.
+Be sure to have installed [pixi](https://pixi.sh) and `git`. No robot is strictly required: everything can run on fake hardware.
 
 **1. Clone the repository with its submodules:**
 
@@ -32,7 +47,7 @@ pixi run build
 ```
 
 The first build installs the environment, fetches `franka_description` 1.0.2 and builds libfranka 0.9.2, so it
-takes a while. Later builds only rebuild what changed.
+takes a while. Later builds only rebuild what changed. libfranka 0.9.2 is used for the FER arm, and libfranka 0.15.0 (from conda) for the FR3 arm.
 
 **3. Grasp the example mug, in four terminals:**
 
@@ -46,7 +61,7 @@ pixi run grasp-pipeline   # terminal D: press Enter to run a grasp cycle, type '
 In RViz, the arm moves to its observation pose, approaches the mug, closes the hand and lifts. The terminal prints
 each step and ends with `Grasp result: True`.
 
-To run the steps one by one instead, start `pixi run conductor` in terminal D. It opens a console with one command per
+To run steps independently or move manually the robot, start `pixi run conductor` in terminal D. It opens a console with one command per
 action: `grasp [object ...]`, `observe`, `up [m]`, `down [m]`, `open [m]`, `close`, `homing`, `clear`, `help`, `exit`.
 
 **4. Try another hand:**
@@ -58,25 +73,12 @@ SETUP_NAME=Setup_01 pixi run robot-fake   # and the same SETUP_NAME in the three
 `Setup_01` uses the Allegro hand; see [Setups](#setups) below.
 
 
-## What a grasp cycle does
-
-`pixi run grasp-pipeline` runs [scripts/GraspPipeline.py](scripts/GraspPipeline.py). Each cycle:
-
-1. moves the arm to the observation pose;
-2. gets a camera image and the pose of each target object (see [Camera and pose estimation](#camera-and-pose-estimation));
-3. adds the objects to the MoveIt planning scene;
-4. gets the object's grasps from its archive, best first;
-5. opens the hand, then keeps the first grasps the arm can reach without collisions;
-6. moves to the pre-grasp and approaches the object (Pilz planner);
-7. closes the hand on the object and lifts it.
-
-
 ## Configuration
 
 ### Setups
 
 A setup chooses the robot, the hand and the grasp cycle settings, for every module at once. Choose it with the
-`SETUP_NAME` environment variable (default `Default`), and use the same value in every terminal:
+`SETUP_NAME` environment variable. `env.sh` sets `SETUP_NAME=Default` if it is not already set. The available setups are:
 
 | `SETUP_NAME` | Robot | Hand |
 |---|---|---|
@@ -85,14 +87,9 @@ A setup chooses the robot, the hand and the grasp cycle settings, for every modu
 | `Setup_01` | FR3 | Allegro hand |
 | `Setup_02` | FER | UMI fingers on the Franka hand |
 
-A setup is described by two files:
+The pipeline configuration is described by `config/<SETUP_NAME>/pipeline.yaml` which allows specifying the robot and hand; target objects, observation pose, collision check and object lifting parameters.
 
-| File | Content |
-|---|---|
-| [`config/<SETUP_NAME>/pipeline.yaml`](config/Default/pipeline.yaml) | Robot and hand (`robot_id`, `end_effector_id`, `default_planner`, ...); target objects, observation pose, fake object poses, collision check, lift |
-| [`config/end_effectors.yaml`](config/end_effectors.yaml) | For each hand: finger joint names, `ee_depth`, gripper parameters |
-
-To change the parameters, create your own setup instead of editing `config/Default/`:
+To change the parameters, you can create your own setup copying `config/Default/`:
 
 ```bash
 cp -r config/Default config/my_setup                 # 1. create the setup from Default
@@ -106,7 +103,7 @@ A launch argument such as `pixi run robot-fake robot_id:=fr3` still overrides th
 
 | | Fake hardware | Real hardware |
 |---|---|---|
-| Arm (`robot_id`) | `fer`, `fr3` | `fer`, `fr3` (see [Real robot](#real-robot)) |
+| Arm (`robot_id`) | `fer`, `fr3` | `fer`, `fr3` |
 | Hand (`end_effector_id`) | `franka_hand`, `UMI_gripper`, `wonik_allegro_hand` | same |
 
 ### Objects
@@ -122,22 +119,13 @@ To add an object:
 2. run `pixi run add_object <name>`: it centers and aligns the mesh, splits it into convex collision parts, and
    writes its info file and URDF;
 3. add its grasp archive for your hand, `motion_planning/assets/qd_archives/<end_effector_id>/<name>.jsonl`;
-4. add `<name>` to `target_objects` in `config/<SETUP_NAME>/pipeline.yaml`, and its pose to `fake_object_poses`.
 
 The details are in [motion_planning/assets/object_data/models/README.md](motion_planning/assets/object_data/models/README.md).
-
-### Camera and pose estimation
-
-The pipeline assumes a camera image of the scene and an estimate of each object's pose from it, for example with the
-object pose estimation module [ope](https://github.com/AleTarsi/ope). To use a real camera and pose
-estimator, fill in `send_camera_request` and `send_ope_request` in [scripts/GraspPipeline.py](scripts/GraspPipeline.py).
 
 
 ### ROS 2 network settings
 
-`env.sh` sets `ROS_DOMAIN_ID=42` and `RMW_IMPLEMENTATION=rmw_cyclonedds_cpp` unless they are already set. To use
-other values, set them before running, in every terminal (e.g. `ROS_DOMAIN_ID=7 pixi run robot-fake`), or export them
-in your shell. All the nodes of the pipeline, and any other machine talking to them, must use the same domain.
+`env.sh` sets `ROS_DOMAIN_ID=42` and `RMW_IMPLEMENTATION=rmw_cyclonedds_cpp` unless they are already set. All the nodes of the pipeline, and any other machine talking to them, must use the same domain and the same RMW implementation.
 
 
 ## Real robot
